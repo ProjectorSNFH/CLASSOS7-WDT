@@ -1,6 +1,7 @@
 """급식·시간표(나이스)와 수행평가·안내(CLASS(OS) 7 DX)를 가져오는 부분. Qt 없이 동작함."""
 import datetime as dt
 import json
+import ssl
 import os
 import re
 import urllib.error
@@ -18,10 +19,26 @@ class FetchError(Exception):
     pass
 
 
+_SSL = None
+
+
+def _ssl_context():
+    """https 인증서 확인용. python.org 계열 Python(맥 Actions 빌드)은 시스템 인증서를 못 읽으므로
+    certifi 묶음을 쓰고, 없으면 기본값."""
+    global _SSL
+    if _SSL is None:
+        try:
+            import certifi
+            _SSL = ssl.create_default_context(cafile=certifi.where())
+        except Exception:
+            _SSL = ssl.create_default_context()
+    return _SSL
+
+
 def _get_json(url, headers=None):
     req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=_ssl_context()) as res:
             body = res.read().decode("utf-8")
     except urllib.error.HTTPError as e:
         try:
@@ -29,7 +46,11 @@ def _get_json(url, headers=None):
         except Exception:
             msg = None
         raise FetchError(msg or f"서버 오류 ({e.code})")
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, ssl.SSLError):
+            raise FetchError("보안 인증서를 확인하지 못했어요 (학교망 필터나 시계 설정 확인)")
+        raise FetchError("인터넷 연결을 확인하세요")
+    except (TimeoutError, OSError):
         raise FetchError("인터넷 연결을 확인하세요")
     try:
         return json.loads(body)

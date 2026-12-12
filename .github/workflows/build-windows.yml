@@ -21,6 +21,10 @@ jobs:
           python -m pip install -r requirements.txt pyinstaller
       - name: Build
         run: pyinstaller --noconfirm --clean --onefile --windowed --name CLASSOS7-Widget --icon assets\icon.ico main.py
+      - name: Self-test (https 연결 확인)
+        run: |
+          $p = Start-Process dist\CLASSOS7-Widget.exe -ArgumentList "--selftest" -Wait -PassThru
+          exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         with:
           name: CLASSOS7-Widget

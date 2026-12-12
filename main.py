@@ -2,6 +2,7 @@
 
     python main.py               실행 (처음엔 오버레이를 바로 띄움)
     python main.py --background  트레이(맥은 메뉴 막대)에서 조용히 시작 (자동 실행용)
+    python main.py --selftest    인터넷(나이스) 연결만 시험하고 끝냄
     python main.py --snapshot out.png [--size 1600x900] [--grade 2 --class 1]
                                  화면을 이미지로 저장 (테스트용)
 """
@@ -68,7 +69,23 @@ def snapshot(args):
     print("saved", args.snapshot, "errors:", ov.snapshot.get("errors"))
 
 
+def selftest():
+    """창 없이 https 연결만 시험 (빌드 확인용). 인증서·인터넷 문제면 1."""
+    from classos_widget.config import DEFAULTS
+    try:
+        # 키 없이 부르면 서버가 401/503으로 답함 → 그래도 https 연결 자체는 성공
+        data._get_json(DEFAULTS["dx_url"].rstrip("/") + "/api/auth/widget")
+    except data.FetchError as e:
+        if "인증서" in str(e) or "인터넷" in str(e):
+            print("selftest FAILED:", e)
+            return 1
+    print("selftest ok")
+    return 0
+
+
 def main():
+    if "--selftest" in sys.argv:
+        return selftest()
     parser = argparse.ArgumentParser()
     parser.add_argument("--background", action="store_true")
     parser.add_argument("--snapshot")

@@ -17,6 +17,8 @@ jobs:
           python-version: "3.12"
       - name: Build
         run: ./build_mac.sh
+      - name: Self-test (https 연결 확인)
+        run: dist/CLASSOS7-Widget.app/Contents/MacOS/CLASSOS7-Widget --selftest
       - name: Zip
         run: ditto -c -k --keepParent dist/CLASSOS7-Widget.app CLASSOS7-Widget-macOS.zip
       - uses: actions/upload-artifact@v4
