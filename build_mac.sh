@@ -8,21 +8,27 @@ if [ ! -d .venv ]; then
   echo "[1/4] 가상환경 만드는 중..."
   python3 -m venv .venv
 fi
-source .venv/bin/activate
+PY=.venv/bin/python
 
 echo "[2/4] 필요한 패키지 설치 중..."
-python -m pip install --upgrade pip >/dev/null
-python -m pip install -r requirements.txt pyinstaller
+"$PY" -m pip install --upgrade pip >/dev/null
+"$PY" -m pip install -r requirements.txt pyinstaller
 
 echo "[3/4] 아이콘 만드는 중..."
 rm -rf build/icon.iconset
-python tools/make_icons.py build/icon.iconset
-iconutil -c icns build/icon.iconset -o build/icon.icns
+ICON_ARGS=()
+# 화면 없는 서버(GitHub Actions)에서도 그릴 수 있게 offscreen
+if QT_QPA_PLATFORM=offscreen "$PY" tools/make_icons.py build/icon.iconset \
+   && iconutil -c icns build/icon.iconset -o build/icon.icns; then
+  ICON_ARGS=(--icon build/icon.icns)
+else
+  echo "아이콘 만들기 실패 → 기본 아이콘으로 계속"
+fi
 
 echo "[4/4] 앱 만드는 중... (1~3분)"
-pyinstaller --noconfirm --clean --windowed \
+"$PY" -m PyInstaller --noconfirm --clean --windowed \
   --name CLASSOS7-Widget \
-  --icon build/icon.icns \
+  ${ICON_ARGS[@]+"${ICON_ARGS[@]}"} \
   --osx-bundle-identifier com.classos7.widget \
   main.py
 
