@@ -1,0 +1,27 @@
+# GitHub에 올리면 Windows exe를 자동으로 만들어 줌
+# 결과: Actions 탭 → 최신 실행 → Artifacts 의 CLASSOS7-Widget
+name: Build Windows exe
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Build
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name CLASSOS7-Widget --icon assets\icon.ico main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CLASSOS7-Widget
+          path: dist/CLASSOS7-Widget.exe
