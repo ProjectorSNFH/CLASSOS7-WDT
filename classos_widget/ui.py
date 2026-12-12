@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGrid
                                QLineEdit, QMenu, QPushButton, QScrollArea, QSizePolicy, QSystemTrayIcon,
                                QVBoxLayout, QWidget)
 
-from . import data, winplatform
+from . import data, macplatform, winplatform
 from .config import APP_TITLE, HOTKEY_CHOICES, save_config
 
 # ------------------------------------------------------------------ 테마 (사이트와 같은 검정/흰색/빨강)
@@ -178,6 +178,17 @@ class Segmented(QWidget):
 
 # ------------------------------------------------------------------ 떠 있는 카드
 FLOAT_FLAGS = Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
+IS_WIN, IS_MAC = winplatform.IS_WIN, macplatform.IS_MAC
+HAS_HOTKEY = IS_WIN or IS_MAC
+
+
+def keep_visible(w):
+    # macOS는 Tool 창을 앱이 뒤로 가면 숨김 → 고정 카드가 사라지지 않게
+    w.setAttribute(Qt.WA_MacAlwaysShowToolWindow, True)
+
+
+def hotkey_label(text):
+    return macplatform.pretty(text) if IS_MAC else text
 
 
 class FloatingCard(QWidget):
@@ -186,6 +197,7 @@ class FloatingCard(QWidget):
 
     def __init__(self, key, title, width, pinnable=True):
         super().__init__(None, FLOAT_FLAGS)
+        keep_visible(self)
         self.key = key
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setFixedWidth(width)
@@ -492,9 +504,11 @@ class SettingsCard(FloatingCard):
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.Password)
         self.key.setPlaceholderText("DX의 WIDGET_KEY 값")
+        self.key.setInputMethodHints(Qt.ImhLatinOnly | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase)
         self.hotkey = QComboBox()
-        self.hotkey.addItems(HOTKEY_CHOICES)
-        self.autostart = QCheckBox("Windows 시작할 때 자동 실행")
+        for choice in HOTKEY_CHOICES:
+            self.hotkey.addItem(hotkey_label(choice), choice)
+        self.autostart = QCheckBox("로그인할 때 자동 실행" if IS_MAC else "Windows 시작할 때 자동 실행")
         self.autostart.setStyleSheet("QCheckBox{color:#fff;} QCheckBox::indicator{width:16px;height:16px;}")
         for w in (self.grade, self.klass, self.key, self.hotkey):
             w.setStyleSheet(css_input)
@@ -542,11 +556,13 @@ class SettingsCard(FloatingCard):
         if ci >= 0:
             self.klass.setCurrentIndex(ci)
         self.key.setText(cfg.get("widget_key", ""))
-        hi = self.hotkey.findText(cfg.get("hotkey", ""))
+        hi = self.hotkey.findData(cfg.get("hotkey", ""))
         self.hotkey.setCurrentIndex(hi if hi >= 0 else 0)
         self.autostart.setChecked(bool(cfg.get("autostart")))
-        self.autostart.setEnabled(winplatform.IS_WIN)
-        self.note.setText(f'{cfg.get("school_name", "")} 기준 · Win+G는 Xbox 게임바가 쓰고 있어 다른 조합을 써요')
+        self.autostart.setEnabled(HAS_HOTKEY)
+        tip = ("⌃ Control · ⌥ Option · ⌘ Command" if IS_MAC else "Win+G는 Xbox 게임바가 쓰고 있어 다른 조합을 써요")
+        self.note.setText(f'{cfg.get("school_name", "")} 기준 · {tip}')
+        self.note.setStyleSheet(f"color:{FAINT}; background:transparent;")
         self.refit()
 
     def _fill_classes(self):
@@ -560,11 +576,20 @@ class SettingsCard(FloatingCard):
             self.klass.setCurrentIndex(i)
 
     def _save(self):
+        key = self.key.text().strip()
+        if key and not key.isascii():
+            self.note.setText("위젯 키에 한글이 들어갔어요. 한/영 키로 영문으로 바꾼 뒤 다시 입력해 주세요.")
+            self.note.setStyleSheet(f"color:{RED}; background:transparent;")
+            self.key.clear()
+            self.key.setFocus()
+            self.refit()
+            return
+        self.note.setStyleSheet(f"color:{FAINT}; background:transparent;")
         self.saved.emit({
             "grade": self.grade.currentData() or 0,
             "class_nm": self.klass.currentData() or 0,
             "widget_key": self.key.text().strip(),
-            "hotkey": self.hotkey.currentText(),
+            "hotkey": self.hotkey.currentData() or HOTKEY_CHOICES[0],
             "autostart": self.autostart.isChecked(),
         })
 
@@ -575,7 +600,8 @@ class Backdrop(QWidget):
     hotkey = Signal()
 
     def __init__(self):
-        super().__init__(None, Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint)
+        super().__init__(None, FLOAT_FLAGS)
+        keep_visible(self)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setFocusPolicy(Qt.StrongFocus)
 
@@ -605,11 +631,13 @@ class Backdrop(QWidget):
         return False, 0
 
 
-def tray_icon():
-    pm = QPixmap(64, 64)
+def app_icon_pixmap(size=64):
+    """검정 둥근 사각형 + 흰 7 + 빨간 점 (앱 아이콘, Windows 트레이)"""
+    pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
+    p.scale(size / 64, size / 64)
     p.setBrush(QColor(0, 0, 0))
     p.setPen(QPen(QColor(255, 255, 255, 200), 3))
     p.drawRoundedRect(QRectF(3, 3, 58, 58), 16, 16)
@@ -620,7 +648,31 @@ def tray_icon():
     p.setBrush(QColor(RED))
     p.drawEllipse(QPointF(48, 16), 6, 6)
     p.end()
-    return QIcon(pm)
+    return pm
+
+
+def menubar_icon():
+    """맥 메뉴 막대용 흑백 템플릿 아이콘 (다크/라이트 모드에 맞춰 색이 바뀜)"""
+    pm = QPixmap(44, 44)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(0, 0, 0))
+    p.drawRoundedRect(QRectF(4, 4, 36, 36), 10, 10)
+    p.setCompositionMode(QPainter.CompositionMode_Clear)
+    p.setFont(font(26, QFont.Bold, mono=True))
+    p.setPen(QColor(0, 0, 0))
+    p.drawText(QRect(0, 0, 44, 44), Qt.AlignCenter, "7")
+    p.end()
+    pm.setDevicePixelRatio(2)
+    icon = QIcon(pm)
+    icon.setIsMask(True)
+    return icon
+
+
+def tray_icon():
+    return menubar_icon() if IS_MAC else QIcon(app_icon_pixmap(64))
 
 
 # ------------------------------------------------------------------ 전체 제어
@@ -713,8 +765,12 @@ class Overlay(QObject):
         stamps = [v for v in self.snapshot.get("updated", {}).values() if v]
         if stamps:
             updated = max(stamps)[11:16]
-        hk = self.cfg.get("hotkey", "") if (self.hotkey_ok or not winplatform.IS_WIN) else f'{self.cfg.get("hotkey", "")} (사용 불가)'
-        self.top.tick(self.cfg.get("school_name", ""), updated, hk if winplatform.IS_WIN else "트레이 아이콘으로 열기")
+        hk = hotkey_label(self.cfg.get("hotkey", ""))
+        if not HAS_HOTKEY:
+            hk = "트레이 아이콘으로 열기"
+        elif not self.hotkey_ok:
+            hk += " (사용 불가)"
+        self.top.tick(self.cfg.get("school_name", ""), updated, hk)
         if self.visible or any(c.pinned for c in self.cards.values()):
             self.timetable.render()
 
@@ -754,6 +810,7 @@ class Overlay(QObject):
         self.render()
         self.layout_windows()
         self._fade(self.backdrop, 0, 160)
+        macplatform.activate_app()
         self.backdrop.activateWindow()
         self.backdrop.setFocus()
         for i, w in enumerate([self.top, self.meal, self.timetable, self.notice]):
@@ -877,9 +934,9 @@ class Overlay(QObject):
         old_hotkey = self.cfg.get("hotkey")
         self.cfg.update(values)
         save_config(self.cfg)
-        if winplatform.IS_WIN:
+        if HAS_HOTKEY:
             try:
-                winplatform.set_autostart(bool(values["autostart"]))
+                (macplatform if IS_MAC else winplatform).set_autostart(bool(values["autostart"]))
             except OSError:
                 pass
             if values["hotkey"] != old_hotkey:
@@ -891,15 +948,19 @@ class Overlay(QObject):
 
     # ---------------------------------------------------------- 단축키 / 트레이
     def register_hotkey(self):
-        if not winplatform.IS_WIN:
+        if not HAS_HOTKEY:
             return
-        hwnd = int(self.backdrop.winId())
+        text = self.cfg.get("hotkey", "Ctrl+Alt+G")
         try:
-            self.hotkey_ok = winplatform.register_hotkey(hwnd, self.cfg.get("hotkey", "Ctrl+Alt+G"))
-        except ValueError:
+            if IS_MAC:
+                # Carbon 콜백 안에서 창을 바로 건드리지 않고 이벤트 루프로 넘김
+                self.hotkey_ok = macplatform.register_hotkey(text, lambda: QTimer.singleShot(0, self.toggle))
+            else:
+                self.hotkey_ok = winplatform.register_hotkey(int(self.backdrop.winId()), text)
+        except (ValueError, OSError):
             self.hotkey_ok = False
         if not self.hotkey_ok and self.tray:
-            self.tray.showMessage(APP_TITLE, f'단축키 {self.cfg.get("hotkey")}를 쓸 수 없어요. 설정에서 다른 조합을 골라 주세요.',
+            self.tray.showMessage(APP_TITLE, f'단축키 {hotkey_label(text)}를 쓸 수 없어요. 설정에서 다른 조합을 골라 주세요.',
                                   QSystemTrayIcon.Warning, 6000)
         self.tick()
 
@@ -918,6 +979,7 @@ class Overlay(QObject):
         quit_act.triggered.connect(quit_fn)
         menu.addAction(quit_act)
         self.tray.setContextMenu(menu)
-        self.tray.activated.connect(lambda reason: self.toggle() if reason == QSystemTrayIcon.Trigger else None)
+        if not IS_MAC:  # 맥은 아이콘을 누르면 메뉴가 열림
+            self.tray.activated.connect(lambda reason: self.toggle() if reason == QSystemTrayIcon.Trigger else None)
         self.tray.show()
         self._tray_menu = menu

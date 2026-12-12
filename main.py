@@ -1,7 +1,7 @@
 """CLASS(OS) 7 데스크톱 위젯 실행 파일.
 
     python main.py               실행 (처음엔 오버레이를 바로 띄움)
-    python main.py --background  트레이에서 조용히 시작 (Windows 자동 실행용)
+    python main.py --background  트레이(맥은 메뉴 막대)에서 조용히 시작 (자동 실행용)
     python main.py --snapshot out.png [--size 1600x900] [--grade 2 --class 1]
                                  화면을 이미지로 저장 (테스트용)
 """
@@ -14,7 +14,7 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
-from classos_widget import data
+from classos_widget import data, macplatform
 from classos_widget.config import APP_NAME, load_config
 from classos_widget.ui import Overlay
 
@@ -91,6 +91,8 @@ def main():
 
     if already_running():
         return 0
+
+    macplatform.hide_dock_icon()  # 맥: Dock 대신 메뉴 막대 아이콘만
 
     cfg = load_config()
     overlay = Overlay(cfg)

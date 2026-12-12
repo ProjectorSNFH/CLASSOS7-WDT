@@ -115,6 +115,8 @@ def fetch_notices(cfg):
     key = (cfg.get("widget_key") or "").strip()
     if not key:
         raise FetchError("설정에서 위젯 키를 입력하세요")
+    if not key.isascii():
+        raise FetchError("위젯 키에 한글이 들어갔어요. 설정에서 영문으로 다시 입력하세요")
     data = _get_json(cfg["dx_url"].rstrip("/") + "/api/auth/widget", headers={"x-widget-key": key})
     if not data.get("success"):
         raise FetchError(data.get("message") or "불러오기 실패")

@@ -1,4 +1,4 @@
-"""설정 파일 읽기/쓰기 (Windows: %APPDATA%\\CLASSOS7-Widget\\config.json)"""
+"""설정 파일 읽기/쓰기 (Windows: %APPDATA%\\CLASSOS7-Widget\\config.json, macOS: ~/Library/Application Support/CLASSOS7-Widget/config.json)"""
 import copy
 import json
 import os
@@ -34,13 +34,19 @@ DEFAULTS = {
     ],
 }
 
-HOTKEY_CHOICES = ["Ctrl+Alt+G", "Win+Shift+G", "Ctrl+Shift+Space", "Alt+`", "F9"]
+if sys.platform == "darwin":
+    # Cmd+Shift+G 등은 Finder가 쓰므로 피함. Ctrl=⌃, Alt=⌥, Cmd=⌘
+    HOTKEY_CHOICES = ["Ctrl+Alt+G", "Cmd+Alt+G", "Ctrl+Shift+Space", "Alt+`", "F9"]
+else:
+    HOTKEY_CHOICES = ["Ctrl+Alt+G", "Win+Shift+G", "Ctrl+Shift+Space", "Alt+`", "F9"]
 
 
 def app_dir():
     if sys.platform == "win32":
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
         path = os.path.join(base, APP_NAME)
+    elif sys.platform == "darwin":
+        path = os.path.join(os.path.expanduser("~/Library/Application Support"), APP_NAME)
     else:
         path = os.path.join(os.path.expanduser("~"), ".classos7-widget")
     os.makedirs(path, exist_ok=True)

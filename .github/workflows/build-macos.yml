@@ -1,0 +1,25 @@
+# GitHub에 올리면 macOS 앱(Apple 실리콘)을 자동으로 만들어 줌
+# 결과: Actions 탭 → "Build macOS app" 최신 실행 → Artifacts 의 CLASSOS7-Widget-macOS
+name: Build macOS app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: ./build_mac.sh
+      - name: Zip
+        run: ditto -c -k --keepParent dist/CLASSOS7-Widget.app CLASSOS7-Widget-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CLASSOS7-Widget-macOS
+          path: CLASSOS7-Widget-macOS.zip
